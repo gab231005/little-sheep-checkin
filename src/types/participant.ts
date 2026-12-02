@@ -2,12 +2,35 @@ export type CellGroup = '001' | '003' | '005';
 
 export const CELL_GROUPS: CellGroup[] = ['001', '003', '005'];
 
+/**
+ * 毕业生判定基准：毕业年份为 2027 SEM 1 的均为本届毕业生
+ */
+export const GRADUATE_COHORT = '2027 SEM 1';
+
+/**
+ * 预设毕业年份与学期选项（每年两个 SEM：SEM 1 / SEM 2）
+ */
+export const GRADUATION_SEMESTER_OPTIONS: string[] = [
+  '2027 SEM 1',
+  '2027 SEM 2',
+  '2028 SEM 1',
+  '2028 SEM 2',
+  '2029 SEM 1',
+  '2029 SEM 2',
+  '2030 SEM 1',
+  '2030 SEM 2',
+  '2031 SEM 1',
+  '2031 SEM 2',
+  '2032 SEM 1',
+  '2032 SEM 2',
+];
+
 export interface Participant {
   id: string;
   name_cn: string;
   name_en: string;
   cell_group: CellGroup;
-  graduation_year: number;
+  graduation_year: string;
   photo_url: string | null;
   sheep_sound: string;
   is_checked_in: boolean;
@@ -17,6 +40,35 @@ export interface Participant {
 }
 
 export const QR_PREFIX = 'SHEEP_ID:';
+
+/**
+ * 规范化毕业年份显示（例如将 '2027 SEM1' / '2027 sem 1' 统一规范为 '2027 SEM 1'）
+ */
+export function formatGraduationSemester(
+  raw: string | number | null | undefined
+): string {
+  const str = String(raw ?? '').trim();
+  if (!str) return GRADUATE_COHORT;
+
+  const match = str.match(/^(\d{4})\s*SEM\s*([12])$/i);
+  if (match) {
+    return `${match[1]} SEM ${match[2]}`;
+  }
+  return str;
+}
+
+/**
+ * 判断该参与者是否为毕业生：
+ * 毕业年份为 2027 SEM 1（兼容忽略空格与大小写，如 '2027 SEM1'）即判定为毕业生。
+ */
+export function isGraduateByYear(
+  graduationYear: string | number | null | undefined
+): boolean {
+  const compact = String(graduationYear ?? '')
+    .replace(/\s+/g, '')
+    .toUpperCase();
+  return compact === '2027SEM1';
+}
 
 export function formatQrPayload(id: string): string {
   return `${QR_PREFIX}${id}`;

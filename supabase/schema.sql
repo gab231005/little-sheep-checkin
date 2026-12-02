@@ -10,7 +10,7 @@ create table if not exists participants (
   name_cn text not null,                  -- 中文姓名
   name_en text default '',                -- 英文姓名
   cell_group text not null check (cell_group in ('001', '003', '005')), -- 小组：仅 001 / 003 / 005
-  graduation_year integer not null default 2026, -- 毕业年份
+  graduation_year text not null default '2027 SEM 1', -- 毕业年份与学期，如 '2027 SEM 1', '2027 SEM 2', '2028 SEM 1' 等
   photo_url text,                         -- Supabase Storage 头像链接
   sheep_sound text not null default '',   -- 分配的羊叫声标识，如 'sheep_1', 'sheep_2', 'sheep_3', 'sheep_4'（预导入可留空，首次生成时自动均衡分配）
   is_checked_in boolean default false,    -- 招待员是否已扫码签到

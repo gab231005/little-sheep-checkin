@@ -19,6 +19,8 @@ import { assignBalancedSheepSound } from '@/lib/sheepAssignment';
 import { playSheepSound, unlockAudioPlayback } from '@/lib/sheepAudio';
 import { getSupabase, isSupabaseConfigured } from '@/lib/supabase';
 import {
+  formatGraduationSemester,
+  isGraduateByYear,
   parseQrPayload,
   Participant,
 } from '@/types/participant';
@@ -437,7 +439,8 @@ export default function UsherPage() {
                         )}
                       </p>
                       <p className="text-xs text-cocoa-light">
-                        {item.cell_group} 组 · {item.graduation_year}届
+                        {item.cell_group} 组 ·{' '}
+                        {formatGraduationSemester(item.graduation_year)}
                         {item.is_checked_in && (
                           <span className="ml-2 font-bold text-meadow-deep">
                             ✓ 已签到
@@ -622,10 +625,12 @@ export default function UsherPage() {
 
               <div className="rounded-2xl bg-white/90 px-3.5 py-2.5 shadow-sm">
                 <span className="block text-[11px] font-semibold text-cocoa-light">
-                  毕业年份
+                  毕业年份 (Graduate Year)
                 </span>
                 <span className="text-sm font-extrabold text-cocoa">
-                  {welcomeData.participant.graduation_year}届毕业生
+                  {formatGraduationSemester(
+                    welcomeData.participant.graduation_year
+                  )}
                 </span>
               </div>
 
@@ -634,7 +639,9 @@ export default function UsherPage() {
                   身份 (Identity)
                 </span>
                 <span className="text-xs font-extrabold text-cocoa">
-                  耶稣的小羊
+                  {isGraduateByYear(welcomeData.participant.graduation_year)
+                    ? '🎓 本届毕业生'
+                    : '🐑 耶稣的小羊（参与者）'}
                 </span>
               </div>
 

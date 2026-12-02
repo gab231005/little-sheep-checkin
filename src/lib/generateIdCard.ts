@@ -1,6 +1,11 @@
 import QRCode from 'qrcode';
 import { CardLayoutConfig, DEFAULT_CARD_LAYOUT } from '@/config/cardLayout';
-import { formatQrPayload, Participant } from '@/types/participant';
+import {
+  formatGraduationSemester,
+  formatQrPayload,
+  isGraduateByYear,
+  Participant,
+} from '@/types/participant';
 
 export interface GenerateIdCardOptions {
   layout?: CardLayoutConfig;
@@ -111,7 +116,12 @@ function drawImageCover(
 /**
  * 当 public/id-card-template.png 加载异常时的兜底绘本风底图（1296 × 816，对齐 DEFAULT_CARD_LAYOUT）
  */
-function drawFallbackTemplate(ctx: CanvasRenderingContext2D, W: number, H: number) {
+function drawFallbackTemplate(
+  ctx: CanvasRenderingContext2D,
+  W: number,
+  H: number,
+  isGraduate: boolean
+) {
   ctx.fillStyle = '#FAF3E5';
   ctx.fillRect(0, 0, W, H);
 
@@ -121,7 +131,11 @@ function drawFallbackTemplate(ctx: CanvasRenderingContext2D, W: number, H: numbe
   ctx.fillStyle = '#3D2B1F';
   ctx.font = `bold ${Math.round(H * 0.065)}px "Microsoft YaHei", "PingFang SC", sans-serif`;
   ctx.textBaseline = 'top';
-  ctx.fillText('【主的小羊】毕业生身份证', W * 0.21, H * 0.09);
+  ctx.fillText(
+    isGraduate ? '【主的小羊】毕业生身份证' : '【主的小羊】身份证',
+    W * 0.21,
+    H * 0.09
+  );
 
   ctx.font = `bold ${Math.round(H * 0.06)}px "Microsoft YaHei", "PingFang SC", sans-serif`;
   ctx.fillText('《咩有散场，爱不打烊》', W * 0.13, H * 0.22);
@@ -203,10 +217,15 @@ export async function generateIdCardDataUrl(
     throw new Error('当前浏览器不支持 HTML5 Canvas');
   }
 
-  // 1. 加载底图，Canvas 尺寸严格采用底图 naturalWidth × naturalHeight
+  // 1. 根据毕业年份判断身份（2027 SEM 1 为毕业生版本，其余为普通参与者版本）并加载对应底图
+  const isGraduate = isGraduateByYear(participant.graduation_year);
+  const selectedTemplatePath = isGraduate
+    ? layout.graduateTemplatePath
+    : layout.participantTemplatePath;
+
   let templateImg: HTMLImageElement | null = null;
   try {
-    templateImg = await loadSafeImage(layout.templatePath);
+    templateImg = await loadSafeImage(selectedTemplatePath);
   } catch {
     templateImg = null;
   }
@@ -219,7 +238,7 @@ export async function generateIdCardDataUrl(
   if (templateImg) {
     ctx.drawImage(templateImg, 0, 0, W, H);
   } else {
-    drawFallbackTemplate(ctx, W, H);
+    drawFallbackTemplate(ctx, W, H, isGraduate);
   }
 
   // 2. 个人照片：先填充纯白底遮住底图虚线框内“小羊美照 (贴照片处) PHOTO HERE”，再圆角 cover 裁切绘制照片
@@ -265,10 +284,10 @@ export async function generateIdCardDataUrl(
     layout.name.color
   );
 
-  // 4. 毕业年份：直接绘制在“毕业年份 (Graduate Year) :”右侧
+  // 4. 毕业年份与学期：如 "2027 SEM 1" / "2028 SEM 2"，直接绘制在“毕业年份 (Graduate Year) :”右侧
   drawAutoFitText(
     ctx,
-    String(participant.graduation_year || 2026),
+    formatGraduationSemester(participant.graduation_year),
     layout.graduationYear.x * W,
     layout.graduationYear.y * H,
     layout.graduationYear.maxWidth * W,

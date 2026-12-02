@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 import { CardLayoutConfig, DEFAULT_CARD_LAYOUT } from '@/config/cardLayout';
 import { generateIdCardDataUrl } from '@/lib/generateIdCard';
-import { Participant } from '@/types/participant';
+import { isGraduateByYear, Participant } from '@/types/participant';
 
 interface CardDebugPanelProps {
   participant: Participant;
@@ -65,15 +65,28 @@ export default function CardDebugPanel({
 }: CardDebugPanelProps) {
   const [expanded, setExpanded] = useState(true);
   const [showGuides, setShowGuides] = useState(true);
+  const [previewRole, setPreviewRole] = useState<'auto' | 'graduate' | 'participant'>('auto');
   const [previewUrl, setPreviewUrl] = useState<string>('');
   const [copied, setCopied] = useState(false);
 
-  // 滑块变化时防抖刷新实时合成预览图
+  // 滑块或预览身份变化时防抖刷新实时合成预览图
   useEffect(() => {
     let cancelled = false;
     const timer = setTimeout(async () => {
       try {
-        const url = await generateIdCardDataUrl(participant, {
+        const mockParticipant: Participant =
+          previewRole === 'graduate'
+            ? { ...participant, graduation_year: '2027 SEM 1' }
+            : previewRole === 'participant'
+              ? {
+                  ...participant,
+                  graduation_year: isGraduateByYear(participant.graduation_year)
+                    ? '2028 SEM 1'
+                    : participant.graduation_year,
+                }
+              : participant;
+
+        const url = await generateIdCardDataUrl(mockParticipant, {
           layout,
           showDebugGuides: showGuides,
         });
@@ -89,7 +102,7 @@ export default function CardDebugPanel({
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [participant, layout, showGuides]);
+  }, [participant, layout, showGuides, previewRole]);
 
   const handleCopyJson = async () => {
     const jsonText = JSON.stringify(layout, null, 2);
@@ -118,6 +131,31 @@ export default function CardDebugPanel({
 
       {expanded && (
         <div className="mt-4 space-y-5">
+          {/* 快速切换预览两个版本底图 */}
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <span className="font-bold text-cocoa">预览版本：</span>
+            {(
+              [
+                { key: 'auto', label: '跟随当前资料' },
+                { key: 'graduate', label: '🎓 毕业生版 (2027 SEM 1)' },
+                { key: 'participant', label: '🐑 普通参与者版' },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.key}
+                type="button"
+                onClick={() => setPreviewRole(opt.key)}
+                className={`rounded-full px-3 py-1 font-bold transition-colors ${
+                  previewRole === opt.key
+                    ? 'bg-meadow text-white'
+                    : 'bg-cream text-cocoa hover:bg-blush/60'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+
           {/* 实时合成预览 */}
           <div className="overflow-hidden rounded-2xl border border-cream-warm bg-cream p-2">
             {previewUrl ? (

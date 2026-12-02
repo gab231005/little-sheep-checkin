@@ -22,7 +22,9 @@ import { assignBalancedSheepSound } from '@/lib/sheepAssignment';
 import { playSheepSound } from '@/lib/sheepAudio';
 import { getSupabase, isSupabaseConfigured } from '@/lib/supabase';
 import {
+  formatGraduationSemester,
   formatQrPayload,
+  isGraduateByYear,
   Participant,
 } from '@/types/participant';
 
@@ -32,7 +34,7 @@ const DEMO_PARTICIPANT: Participant = {
   name_cn: '林恩惠',
   name_en: 'Grace Lim',
   cell_group: '001',
-  graduation_year: 2026,
+  graduation_year: '2027 SEM 1',
   photo_url: null,
   sheep_sound: 'sheep_1',
   is_checked_in: false,
@@ -269,6 +271,12 @@ function CardDetailContent() {
           )}
 
           <div className="mt-2.5 flex flex-wrap items-center justify-center gap-2">
+            <span className="rounded-full bg-blush/70 px-3.5 py-1 text-xs font-bold text-cocoa">
+              {isGraduateByYear(participant.graduation_year)
+                ? '🎓 毕业生'
+                : '🐑 参与者'}{' '}
+              · {formatGraduationSemester(participant.graduation_year)}
+            </span>
             <span className="rounded-full bg-cream-warm px-3.5 py-1 text-xs font-bold text-cocoa">
               小组：{participant.cell_group}
             </span>

@@ -17,7 +17,14 @@ import {
   uploadParticipantAvatar,
 } from '@/lib/sheepAssignment';
 import { getSupabase, isSupabaseConfigured } from '@/lib/supabase';
-import { CELL_GROUPS, CellGroup } from '@/types/participant';
+import {
+  CELL_GROUPS,
+  CellGroup,
+  isGraduateByYear,
+} from '@/types/participant';
+
+const YEAR_CHOICES = [2026, 2027, 2028, 2029, 2030, 2031, 2032, 2033];
+const SEM_CHOICES = ['SEM 1', 'SEM 2'] as const;
 
 export default function HomePage() {
   const router = useRouter();
@@ -33,7 +40,10 @@ export default function HomePage() {
   const [nameCn, setNameCn] = useState('');
   const [nameEn, setNameEn] = useState('');
   const [cellGroup, setCellGroup] = useState<CellGroup>('001');
-  const [graduationYear, setGraduationYear] = useState<number>(2026);
+  const [gradYearNum, setGradYearNum] = useState<number>(2027);
+  const [gradSem, setGradSem] = useState<'SEM 1' | 'SEM 2'>('SEM 1');
+
+  const graduationSemesterValue = `${gradYearNum} ${gradSem}`;
 
   // 加载与错误反馈状态
   const [loadingStep, setLoadingStep] = useState<string | null>(null);
@@ -175,7 +185,7 @@ export default function HomePage() {
         name_cn: cleanCn,
         name_en: cleanEn,
         cell_group: cellGroup,
-        graduation_year: graduationYear || 2026,
+        graduation_year: graduationSemesterValue,
         photo_url: photoUrl,
         sheep_sound: assignedSound,
       });
@@ -399,27 +409,60 @@ export default function HomePage() {
                 </div>
               </div>
 
-              {/* 毕业年份（默认 2026） */}
+              {/* 毕业年份与学期（每年两个 SEM，2027 SEM 1 为毕业生） */}
               <div>
-                <label className="mb-1.5 block text-sm font-bold text-cocoa">
-                  毕业年份 (Graduation Year)
+                <label className="mb-2 block text-sm font-bold text-cocoa">
+                  毕业年份 (Graduate Year) <span className="text-red-500">*</span>
                 </label>
-                <div className="flex items-center gap-2">
-                  <input
-                    type="number"
-                    min={2000}
-                    max={2035}
-                    value={graduationYear}
-                    onChange={(e) =>
-                      setGraduationYear(parseInt(e.target.value, 10) || 2026)
-                    }
+                <div className="grid grid-cols-5 gap-2.5">
+                  <select
+                    value={gradYearNum}
                     disabled={isBusy}
-                    className="w-full rounded-2xl border-2 border-cream-warm bg-white px-4 py-3 text-base font-semibold text-cocoa focus:border-meadow focus:outline-none"
-                  />
-                  <span className="shrink-0 text-sm font-bold text-cocoa-light">
-                    届
-                  </span>
+                    onChange={(e) =>
+                      setGradYearNum(parseInt(e.target.value, 10) || 2027)
+                    }
+                    className="col-span-2 rounded-2xl border-2 border-cream-warm bg-white px-3 py-3 text-base font-extrabold text-cocoa focus:border-meadow focus:outline-none"
+                  >
+                    {YEAR_CHOICES.map((yr) => (
+                      <option key={yr} value={yr}>
+                        {yr}
+                      </option>
+                    ))}
+                  </select>
+
+                  <div className="col-span-3 grid grid-cols-2 gap-2">
+                    {SEM_CHOICES.map((sem) => {
+                      const active = gradSem === sem;
+                      return (
+                        <button
+                          key={sem}
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => setGradSem(sem)}
+                          className={`flex items-center justify-center gap-1 rounded-full py-3 text-xs font-extrabold transition-all ${
+                            active
+                              ? 'bg-meadow text-white shadow-md scale-[1.02]'
+                              : 'border-2 border-cream-warm bg-white text-cocoa hover:border-meadow/50'
+                          }`}
+                        >
+                          {active && <CheckCircle2 className="h-3.5 w-3.5" />}
+                          <span>{sem}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
+
+                <p className="mt-2 rounded-xl bg-cream px-3 py-1.5 text-xs font-semibold text-cocoa-light">
+                  当前选择：
+                  <span className="font-extrabold text-cocoa">
+                    {graduationSemesterValue}
+                  </span>{' '}
+                  ·{' '}
+                  {isGraduateByYear(graduationSemesterValue)
+                    ? '🎓 本届毕业生（生成毕业生身份证）'
+                    : '🐑 参与者（生成普通身份证）'}
+                </p>
               </div>
 
               <div className="pt-2 space-y-2.5">
