@@ -1,0 +1,36 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    color-scheme: light;
+  }
+
+  body {
+    background-color: #FAF7F2;
+    color: #4A3728;
+    font-family: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei",
+      "Noto Sans CJK SC", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+      sans-serif;
+    -webkit-tap-highlight-color: transparent;
+  }
+}
+
+/* 温暖绘本圆点草地背景纹理 */
+.storybook-bg {
+  background-color: #FAF7F2;
+  background-image: radial-gradient(rgba(136, 176, 106, 0.14) 1.5px, transparent 1.5px),
+    radial-gradient(rgba(246, 214, 214, 0.32) 2px, transparent 2px);
+  background-size: 32px 32px;
+  background-position: 0 0, 16px 16px;
+}
+
+/* 隐藏 html5-qrcode 默认多余装饰文字 */
+#usher-qr-reader img[alt="Info icon"] {
+  display: none !important;
+}
+#usher-qr-reader video {
+  border-radius: 1rem;
+  object-fit: cover;
+}
