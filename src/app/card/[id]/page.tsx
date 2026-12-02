@@ -270,7 +270,7 @@ function CardDetailContent() {
 
           <div className="mt-2.5 flex flex-wrap items-center justify-center gap-2">
             <span className="rounded-full bg-cream-warm px-3.5 py-1 text-xs font-bold text-cocoa">
-              小组号码：{participant.cell_group}
+              小组：{participant.cell_group}
             </span>
             <span className="inline-flex items-center gap-1 rounded-full bg-meadow-soft px-3 py-1 text-xs font-bold text-meadow-deep">
               <Music className="h-3 w-3" />

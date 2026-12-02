@@ -125,20 +125,8 @@ function drawFallbackTemplate(ctx: CanvasRenderingContext2D, W: number, H: numbe
   ctx.textBaseline = 'alphabetic';
   ctx.font = `bold ${Math.round(H * 0.038)}px "Microsoft YaHei", "PingFang SC", sans-serif`;
   ctx.fillText('姓名 (Name) :', W * 0.105, H * 0.388);
-  ctx.strokeStyle = '#3D2B1F';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(W * 0.277, H * 0.397);
-  ctx.lineTo(W * 0.544, H * 0.397);
-  ctx.stroke();
-
-  ctx.fillText('身份 (Identity) : 耶稣的小羊 · 2026届毕业生', W * 0.105, H * 0.462);
-
-  ctx.fillText('小组号码 (Cell Group) :', W * 0.105, H * 0.531);
-  ctx.beginPath();
-  ctx.moveTo(W * 0.373, H * 0.54);
-  ctx.lineTo(W * 0.59, H * 0.54);
-  ctx.stroke();
+  ctx.fillText('毕业年份 (Graduate Year) :', W * 0.105, H * 0.463);
+  ctx.fillText('小组 (Cell Group) :', W * 0.105, H * 0.535);
 
   // 右侧照片框
   ctx.save();
@@ -273,7 +261,18 @@ export async function generateIdCardDataUrl(
     layout.name.color
   );
 
-  // 4. 小组号码：直接填 001 / 003 / 005（不加 JG-20261219- 前缀）
+  // 4. 毕业年份：直接绘制在“毕业年份 (Graduate Year) :”右侧
+  drawAutoFitText(
+    ctx,
+    String(participant.graduation_year || 2026),
+    layout.graduationYear.x * W,
+    layout.graduationYear.y * H,
+    layout.graduationYear.maxWidth * W,
+    Math.round(layout.graduationYear.fontSize * H),
+    layout.graduationYear.color
+  );
+
+  // 5. 小组：直接填 001 / 003 / 005（不加 JG-20261219- 前缀）
   drawAutoFitText(
     ctx,
     participant.cell_group,
@@ -283,34 +282,6 @@ export async function generateIdCardDataUrl(
     Math.round(layout.cellGroup.fontSize * H),
     layout.cellGroup.color
   );
-
-  // 5. 毕业年份覆盖处理（默认底图印有“耶稣的小羊 · 2026届毕业生”，非 2026 或开启覆盖时遮盖 2026 重绘）
-  if (
-    participant.graduation_year !== 2026 ||
-    layout.graduationYear.overrideGraduationYear
-  ) {
-    const gyX = layout.graduationYear.x * W;
-    const gyY = layout.graduationYear.y * H;
-    const gyW = layout.graduationYear.w * W;
-    const gyH = layout.graduationYear.h * H;
-
-    ctx.save();
-    ctx.fillStyle = layout.graduationYear.bgColor;
-    ctx.fillRect(gyX, gyY, gyW, gyH);
-
-    ctx.fillStyle = layout.graduationYear.color;
-    ctx.font = `700 ${Math.round(
-      layout.graduationYear.fontSize * H
-    )}px "Hiragino Sans GB", "Microsoft YaHei", "PingFang SC", sans-serif`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(
-      String(participant.graduation_year),
-      gyX + gyW / 2,
-      gyY + gyH / 2 + gyH * 0.04
-    );
-    ctx.restore();
-  }
 
   // 6. 左下角白底虚线框区域：先用纯白圆角底遮盖底图框内预设的占位条形码，再居中绘制正方形高容错二维码
   const qrPayload = formatQrPayload(participant.id);
@@ -361,7 +332,15 @@ export async function generateIdCardDataUrl(
     ctx.moveTo(layout.name.x * W, layout.name.y * H);
     ctx.lineTo((layout.name.x + layout.name.maxWidth) * W, layout.name.y * H);
     ctx.stroke();
-    // 小组号码基线
+    // 毕业年份基线
+    ctx.beginPath();
+    ctx.moveTo(layout.graduationYear.x * W, layout.graduationYear.y * H);
+    ctx.lineTo(
+      (layout.graduationYear.x + layout.graduationYear.maxWidth) * W,
+      layout.graduationYear.y * H
+    );
+    ctx.stroke();
+    // 小组基线
     ctx.beginPath();
     ctx.moveTo(layout.cellGroup.x * W, layout.cellGroup.y * H);
     ctx.lineTo(
@@ -369,13 +348,6 @@ export async function generateIdCardDataUrl(
       layout.cellGroup.y * H
     );
     ctx.stroke();
-    // 年份覆盖框
-    ctx.strokeRect(
-      layout.graduationYear.x * W,
-      layout.graduationYear.y * H,
-      layout.graduationYear.w * W,
-      layout.graduationYear.h * H
-    );
     // 二维码遮盖框
     ctx.strokeRect(qrBoxX, qrBoxY, qrBoxW, qrBoxH);
     ctx.restore();

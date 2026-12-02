@@ -613,7 +613,7 @@ export default function UsherPage() {
             <div className="mt-5 grid w-full grid-cols-2 gap-2.5 text-left">
               <div className="rounded-2xl bg-white/90 px-3.5 py-2.5 shadow-sm">
                 <span className="block text-[11px] font-semibold text-cocoa-light">
-                  小组号码 (Cell Group)
+                  小组 (Cell Group)
                 </span>
                 <span className="font-mono text-sm font-extrabold text-cocoa">
                   {welcomeData.participant.cell_group}

@@ -252,10 +252,62 @@ export default function CardDebugPanel({
             </div>
           </div>
 
-          {/* 3. 小组号坐标调节 */}
+          {/* 3. 毕业年份坐标调节 */}
           <div className="rounded-2xl bg-cream p-3.5 space-y-2.5">
             <h4 className="text-xs font-extrabold text-cocoa">
-              3. 小组编号 (cellGroup)
+              3. 毕业年份 (graduationYear)
+            </h4>
+            <div className="grid grid-cols-2 gap-3">
+              <SliderRow
+                label="X 起点"
+                value={layout.graduationYear.x}
+                onChange={(x) =>
+                  onChange({
+                    ...layout,
+                    graduationYear: { ...layout.graduationYear, x },
+                  })
+                }
+              />
+              <SliderRow
+                label="Y 基线"
+                value={layout.graduationYear.y}
+                onChange={(y) =>
+                  onChange({
+                    ...layout,
+                    graduationYear: { ...layout.graduationYear, y },
+                  })
+                }
+              />
+              <SliderRow
+                label="最大宽度 maxWidth"
+                value={layout.graduationYear.maxWidth}
+                max={0.5}
+                onChange={(maxWidth) =>
+                  onChange({
+                    ...layout,
+                    graduationYear: { ...layout.graduationYear, maxWidth },
+                  })
+                }
+              />
+              <SliderRow
+                label="字号比例 fontSize"
+                value={layout.graduationYear.fontSize}
+                min={0.015}
+                max={0.08}
+                onChange={(fontSize) =>
+                  onChange({
+                    ...layout,
+                    graduationYear: { ...layout.graduationYear, fontSize },
+                  })
+                }
+              />
+            </div>
+          </div>
+
+          {/* 4. 小组坐标调节 */}
+          <div className="rounded-2xl bg-cream p-3.5 space-y-2.5">
+            <h4 className="text-xs font-extrabold text-cocoa">
+              4. 小组 (cellGroup)
             </h4>
             <div className="grid grid-cols-2 gap-3">
               <SliderRow
@@ -275,7 +327,7 @@ export default function CardDebugPanel({
               <SliderRow
                 label="最大宽度 maxWidth"
                 value={layout.cellGroup.maxWidth}
-                max={0.4}
+                max={0.5}
                 onChange={(maxWidth) =>
                   onChange({
                     ...layout,
@@ -292,76 +344,6 @@ export default function CardDebugPanel({
                   onChange({
                     ...layout,
                     cellGroup: { ...layout.cellGroup, fontSize },
-                  })
-                }
-              />
-            </div>
-          </div>
-
-          {/* 4. 毕业年份覆盖调节 */}
-          <div className="rounded-2xl bg-cream p-3.5 space-y-2.5">
-            <div className="flex items-center justify-between">
-              <h4 className="text-xs font-extrabold text-cocoa">
-                4. 毕业年份覆盖 (graduationYear)
-              </h4>
-              <label className="inline-flex items-center gap-1.5 text-xs text-cocoa cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={layout.graduationYear.overrideGraduationYear}
-                  onChange={(e) =>
-                    onChange({
-                      ...layout,
-                      graduationYear: {
-                        ...layout.graduationYear,
-                        overrideGraduationYear: e.target.checked,
-                      },
-                    })
-                  }
-                  className="h-3.5 w-3.5 accent-meadow"
-                />
-                强制覆盖 2026
-              </label>
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <SliderRow
-                label="X 起点"
-                value={layout.graduationYear.x}
-                onChange={(x) =>
-                  onChange({
-                    ...layout,
-                    graduationYear: { ...layout.graduationYear, x },
-                  })
-                }
-              />
-              <SliderRow
-                label="Y 起点"
-                value={layout.graduationYear.y}
-                onChange={(y) =>
-                  onChange({
-                    ...layout,
-                    graduationYear: { ...layout.graduationYear, y },
-                  })
-                }
-              />
-              <SliderRow
-                label="宽度 W"
-                value={layout.graduationYear.w}
-                max={0.25}
-                onChange={(w) =>
-                  onChange({
-                    ...layout,
-                    graduationYear: { ...layout.graduationYear, w },
-                  })
-                }
-              />
-              <SliderRow
-                label="高度 H"
-                value={layout.graduationYear.h}
-                max={0.15}
-                onChange={(h) =>
-                  onChange({
-                    ...layout,
-                    graduationYear: { ...layout.graduationYear, h },
                   })
                 }
               />
