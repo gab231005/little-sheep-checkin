@@ -49,7 +49,7 @@ export interface CardLayoutConfig {
  */
 export const DEFAULT_CARD_LAYOUT: CardLayoutConfig = {
   graduateTemplatePath: '/id-card-template.png?v=4',
-  participantTemplatePath: '/id-card-template-participant.png?v=1',
+  participantTemplatePath: '/id-card-template-participant.png?v=2',
   photo: {
     x: 0.718,
     y: 0.325,
