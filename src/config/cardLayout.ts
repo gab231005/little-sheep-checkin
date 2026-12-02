@@ -50,7 +50,7 @@ export interface CardLayoutConfig {
  * 访问 `/card/[id]?debug=true`（或 `/card/demo?debug=true`）可通过滑块微调并一键复制 JSON。
  */
 export const DEFAULT_CARD_LAYOUT: CardLayoutConfig = {
-  templatePath: '/id-card-template.png',
+  templatePath: '/id-card-template.png?v=3',
   photo: {
     x: 0.718,
     y: 0.325,

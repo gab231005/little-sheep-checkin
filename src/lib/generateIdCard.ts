@@ -17,9 +17,13 @@ async function loadSafeImage(src: string): Promise<HTMLImageElement> {
   let targetSrc = src;
 
   const isRemote = /^https?:\/\//i.test(src);
-  if (isRemote) {
+  const isLocalAsset = src.startsWith('/');
+  if (isRemote || isLocalAsset) {
     try {
-      const response = await fetch(src, { mode: 'cors', cache: 'no-store' });
+      const response = await fetch(src, {
+        mode: isRemote ? 'cors' : 'same-origin',
+        cache: 'no-store',
+      });
       if (response.ok) {
         const blob = await response.blob();
         objectUrlToRevoke = URL.createObjectURL(blob);
