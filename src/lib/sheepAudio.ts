@@ -176,8 +176,8 @@ async function playSynthesizedBleat(soundId: string): Promise<void> {
 }
 
 /**
- * 播放指定羊叫声：优先播放 `public/sounds/*.mp3`，
- * 若文件不存在或加载失败，自动切换为 Web Audio API 合成羊叫声 fallback。
+ * 播放指定羊叫声：优先直接播放 `public/sheep sound/*.mp4`（不经过前置 fetch，确保 iOS Safari 点击手势立即生效），
+ * 若文件加载或播放失败，自动切换为 Web Audio API 合成羊叫声 fallback。
  */
 export async function playSheepSound(soundId?: string | null): Promise<void> {
   if (typeof window === 'undefined') return;
@@ -187,22 +187,18 @@ export async function playSheepSound(soundId?: string | null): Promise<void> {
 
   if (!missingAudioFiles.has(fileUrl)) {
     try {
-      const headRes = await fetch(fileUrl, { method: 'HEAD' });
-      const contentType = headRes.headers.get('content-type') || '';
-      // 确保真实音频存在且不是 404 HTML 页面
-      if (headRes.ok && !contentType.includes('text/html')) {
-        const audio = reusableAudioElement ?? new Audio();
-        reusableAudioElement = audio;
-        audio.pause();
-        audio.src = fileUrl;
-        audio.currentTime = 0;
-        audio.volume = 1;
-        await audio.play();
-        return;
-      } else {
-        missingAudioFiles.add(fileUrl);
-      }
+      const audio = reusableAudioElement ?? new Audio();
+      reusableAudioElement = audio;
+      audio.setAttribute('playsinline', 'true');
+      audio.setAttribute('webkit-playsinline', 'true');
+      audio.pause();
+      audio.src = fileUrl;
+      audio.currentTime = 0;
+      audio.volume = 1;
+      await audio.play();
+      return;
     } catch {
+      // 播放失败时回退到 Web Audio API 合成提示音
       missingAudioFiles.add(fileUrl);
     }
   }
