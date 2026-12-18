@@ -1,13 +1,13 @@
 export interface CardLayoutConfig {
-  /** 毕业生版底图路径（有毕业帽，标题：【主的小羊】毕业生身份证） */
+  /** 毕业生版底图路径（2544×1600，有毕业帽，标题：【主的小羊】毕业生身份证） */
   graduateTemplatePath: string;
-  /** 普通人版底图路径（无毕业帽、右下角小羊点缀，标题：【主的小羊】身份证） */
+  /** 普通人版底图路径（2544×1600，基于最新高清底图 id-card-template.png） */
   regularTemplatePath: string;
-  /** 右下角小羊前景遮罩（绘制在个人照片上方，确保照片绝不遮挡小羊） */
+  /** 右下角小羊前景遮罩（绘制在个人照片最上层，确保照片绝不遮挡趴在相框角上的小羊） */
   sheepOverlayPath: string;
-  /** 毕业生版学士帽前景遮罩（绘制在个人照片上方，确保照片绝不遮挡帽尖与流苏） */
+  /** 毕业生版学士帽前景遮罩（绘制在个人照片最上层，确保照片绝不遮挡帽尖与流苏） */
   capOverlayPath: string;
-  /** 姓名 */
+  /** 姓名（对齐底图“姓名 (Name) :”横线） */
   name: {
     x: number;
     y: number;
@@ -15,7 +15,7 @@ export interface CardLayoutConfig {
     fontSize: number;
     color: string;
   };
-  /** 毕业年份 */
+  /** 毕业年份（对齐底图“毕业年份 (Graduate Year) :”横线） */
   graduationYear: {
     x: number;
     y: number;
@@ -23,7 +23,7 @@ export interface CardLayoutConfig {
     fontSize: number;
     color: string;
   };
-  /** 小组号码 */
+  /** 小组（对齐底图“小组 (Cell Group) :”横线） */
   cellGroup: {
     x: number;
     y: number;
@@ -31,7 +31,7 @@ export interface CardLayoutConfig {
     fontSize: number;
     color: string;
   };
-  /** 放大后的右侧照片区域 */
+  /** 右侧贴照片处（严格贴合内层虚线框，前景小羊图层置顶叠加在其上方） */
   photo: {
     x: number;
     y: number;
@@ -39,7 +39,7 @@ export interface CardLayoutConfig {
     h: number;
     borderRadius: number;
   };
-  /** 左下角二维码区域（再放大 5%，左边 x=0.040 与下边 y+h=0.970 保持不变） */
+  /** 左下角二维码区域（覆盖原占位条形码，保留 margin: 2 白色静区） */
   qrCode: {
     x: number;
     y: number;
@@ -51,51 +51,48 @@ export interface CardLayoutConfig {
 }
 
 /**
- * 所有坐标均为相对底图宽高（naturalWidth 1296 × naturalHeight 816）的比例值（0 ~ 1）。
- * - 五行信息微右移至 x=130px，等距排布（+0.076）
- * - 下方双行主题（《咩有散场，爱不打烊》与“羊群会分散，主爱不间断”）严格水平居中
- * - 照片框放大至 w: 0.232, h: 0.336，并通过前景透明遮罩把右下角小羊与毕业帽叠加在照片上方
- * - 左下角二维码再放大 5%（w: 0.156, h: 0.243），左边缘 0.040 与底边缘 0.970 保持不变
+ * 所有坐标均为相对底图宽高（naturalWidth 2544 × naturalHeight 1600）的比例值（0 ~ 1）。
+ * 图层绘制顺序：底图 -> 个人照片（圆角 cover）-> 右下角前景小羊（& 毕业生学士帽）-> 文字 -> 左下角低密度短码 QR。
  */
 export const DEFAULT_CARD_LAYOUT: CardLayoutConfig = {
-  graduateTemplatePath: '/id-card-graduate.png?v=3',
-  regularTemplatePath: '/id-card-regular.png?v=3',
-  sheepOverlayPath: '/id-card-sheep-overlay.png?v=1',
-  capOverlayPath: '/id-card-cap-overlay.png?v=1',
+  graduateTemplatePath: '/id-card-graduate.png?v=5',
+  regularTemplatePath: '/id-card-regular.png?v=5',
+  sheepOverlayPath: '/id-card-sheep-overlay.png?v=3',
+  capOverlayPath: '/id-card-cap-overlay.png?v=2',
   name: {
-    x: 0.26,
-    y: 0.289,
-    maxWidth: 0.41,
-    fontSize: 0.037,
+    x: 0.265,
+    y: 0.336,
+    maxWidth: 0.335,
+    fontSize: 0.036,
     color: '#3D2B1F',
   },
   graduationYear: {
-    x: 0.395,
-    y: 0.365,
-    maxWidth: 0.28,
-    fontSize: 0.037,
+    x: 0.398,
+    y: 0.411,
+    maxWidth: 0.21,
+    fontSize: 0.036,
     color: '#3D2B1F',
   },
   cellGroup: {
-    x: 0.31,
-    y: 0.441,
-    maxWidth: 0.35,
-    fontSize: 0.037,
+    x: 0.312,
+    y: 0.487,
+    maxWidth: 0.29,
+    fontSize: 0.036,
     color: '#3D2B1F',
   },
   photo: {
-    x: 0.692,
-    y: 0.314,
-    w: 0.232,
-    h: 0.336,
-    borderRadius: 0.009,
+    x: 0.696,
+    y: 0.321,
+    w: 0.223,
+    h: 0.324,
+    borderRadius: 0.01,
   },
   qrCode: {
     x: 0.04,
-    y: 0.727,
-    w: 0.156,
-    h: 0.243,
+    y: 0.755,
+    w: 0.145,
+    h: 0.22,
     padding: 0.004,
-    borderRadius: 0.014,
+    borderRadius: 0.016,
   },
 };
