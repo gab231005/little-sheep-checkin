@@ -55,8 +55,8 @@ export interface CardLayoutConfig {
  * 图层绘制顺序：底图 -> 个人照片（圆角 cover）-> 右下角前景小羊（& 毕业生学士帽）-> 文字 -> 左下角低密度短码 QR。
  */
 export const DEFAULT_CARD_LAYOUT: CardLayoutConfig = {
-  graduateTemplatePath: '/id-card-graduate.png?v=6',
-  regularTemplatePath: '/id-card-regular.png?v=6',
+  graduateTemplatePath: '/id-card-graduate.png?v=7',
+  regularTemplatePath: '/id-card-regular.png?v=7',
   sheepOverlayPath: '/id-card-sheep-overlay.png?v=3',
   capOverlayPath: '/id-card-cap-overlay.png?v=2',
   name: {
@@ -88,11 +88,11 @@ export const DEFAULT_CARD_LAYOUT: CardLayoutConfig = {
     borderRadius: 0.01,
   },
   qrCode: {
-    x: 0.04,
-    y: 0.755,
-    w: 0.145,
-    h: 0.22,
+    x: 0.101,
+    y: 0.726,
+    w: 0.111,
+    h: 0.176,
     padding: 0.004,
-    borderRadius: 0.016,
+    borderRadius: 0.012,
   },
 };
