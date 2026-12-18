@@ -20,7 +20,11 @@ import {
 import SheepAvatar from '@/components/SheepAvatar';
 import { getSheepSoundById } from '@/config/sheepSounds';
 import { assignBalancedSheepSound } from '@/lib/sheepAssignment';
-import { playSheepSound, unlockAudioPlayback } from '@/lib/sheepAudio';
+import {
+  playSheepSound,
+  stopSheepSound,
+  unlockAudioPlayback,
+} from '@/lib/sheepAudio';
 import { getSupabase, isSupabaseConfigured } from '@/lib/supabase';
 import {
   applyAdvancedConstraint,
@@ -35,6 +39,7 @@ import {
 import {
   formatGraduationSemester,
   isGraduateByYear,
+  ParsedQrPayload,
   parseQrPayload,
   Participant,
 } from '@/types/participant';
@@ -124,9 +129,10 @@ export default function UsherPage() {
     };
   }, [refreshStats]);
 
-  // 组件卸载时安全关闭摄像头
+  // 组件卸载时安全关闭摄像头并停止音频
   useEffect(() => {
     return () => {
+      stopSheepSound();
       try {
         fileScannerRef.current?.clear();
       } catch {
@@ -160,10 +166,10 @@ export default function UsherPage() {
   }, []);
 
   /**
-   * 核心签到与迎宾弹窗逻辑（扫码与手动搜索共用）
+   * 核心签到与迎宾弹窗逻辑（兼容完整 UUID、新短码 `S:<8位前缀>` 与手动搜索）
    */
-  const processCheckInById = useCallback(
-    async (participantId: string) => {
+  const processCheckInByTarget = useCallback(
+    async (target: ParsedQrPayload) => {
       if (!isSupabaseConfigured()) {
         setScanStatusHint('系统尚未配置 Supabase 环境变量，无法查询名单');
         scanLockedRef.current = false;
@@ -174,13 +180,32 @@ export default function UsherPage() {
         setScanStatusHint('正在识别小羊身份...');
         const supabase = getSupabase();
 
-        const { data, error } = await supabase
-          .from('participants')
-          .select('*')
-          .eq('id', participantId)
-          .single();
+        let matchedRecord: Participant | null = null;
+        if (target.type === 'uuid') {
+          const { data, error } = await supabase
+            .from('participants')
+            .select('*')
+            .eq('id', target.id)
+            .single();
+          if (!error && data) {
+            matchedRecord = data as Participant;
+          }
+        } else {
+          // 新短码 `S:<8位前缀>`：通过 UUID 精确范围查询直接命中主键索引，无需修改数据库表结构
+          const minUuid = `${target.prefix}-0000-0000-0000-000000000000`;
+          const maxUuid = `${target.prefix}-ffff-ffff-ffff-ffffffffffff`;
+          const { data, error } = await supabase
+            .from('participants')
+            .select('*')
+            .gte('id', minUuid)
+            .lte('id', maxUuid)
+            .limit(1);
+          if (!error && data && data.length > 0) {
+            matchedRecord = data[0] as Participant;
+          }
+        }
 
-        if (error || !data) {
+        if (!matchedRecord) {
           setScanStatusHint('未找到该二维码对应的小羊记录，请核对后重试');
           setTimeout(() => {
             scanLockedRef.current = false;
@@ -189,7 +214,7 @@ export default function UsherPage() {
           return;
         }
 
-        const record = data as Participant;
+        const record = matchedRecord;
         const wasAlreadyCheckedIn = Boolean(record.is_checked_in);
         const nowIso = new Date().toISOString();
 
@@ -352,15 +377,15 @@ export default function UsherPage() {
         return;
       }
 
-      const parsedId = parseQrPayload(decodedText);
-      if (!parsedId) {
-        setScanStatusHint('这不是有效的小羊身份证二维码（需包含 SHEEP_ID）');
+      const parsed = parseQrPayload(decodedText);
+      if (!parsed) {
+        setScanStatusHint('这不是有效的小羊身份证二维码');
         setTimeout(() => setScanStatusHint(null), 3000);
         return;
       }
 
       scanLockedRef.current = true;
-      await processCheckInById(parsedId);
+      await processCheckInByTarget(parsed);
     } catch (err) {
       setScanStatusHint(
         err instanceof Error ? `照片识别失败：${err.message}` : '照片识别失败，请重试'
@@ -416,14 +441,14 @@ export default function UsherPage() {
         const onScanSuccess = (decodedText: string) => {
           if (scanLockedRef.current) return;
 
-          const parsedId = parseQrPayload(decodedText);
-          if (!parsedId) {
-            setScanStatusHint('这不是有效的小羊身份证二维码（需包含 SHEEP_ID）');
+          const parsed = parseQrPayload(decodedText);
+          if (!parsed) {
+            setScanStatusHint('这不是有效的小羊身份证二维码');
             return;
           }
 
           scanLockedRef.current = true;
-          void processCheckInById(parsedId);
+          void processCheckInByTarget(parsed);
         };
 
         // 居中正方形聚焦框：占画面短边 65%
@@ -495,9 +520,10 @@ export default function UsherPage() {
   };
 
   /**
-   * 点击“继续扫描下一位”：关闭迎宾弹窗并恢复摄像头扫码
+   * 点击“继续扫描下一位”：停止当前羊叫声、关闭迎宾弹窗并恢复摄像头扫码
    */
   const handleContinueNextScan = () => {
+    stopSheepSound();
     setWelcomeData(null);
     scanLockedRef.current = false;
 
@@ -650,7 +676,10 @@ export default function UsherPage() {
                       type="button"
                       onClick={() => {
                         scanLockedRef.current = true;
-                        void processCheckInById(item.id);
+                        void processCheckInByTarget({
+                          type: 'uuid',
+                          id: item.id,
+                        });
                       }}
                       className="shrink-0 rounded-full bg-blush px-3.5 py-1.5 text-xs font-extrabold text-cocoa hover:bg-blush-deep"
                     >

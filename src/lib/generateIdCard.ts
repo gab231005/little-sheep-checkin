@@ -14,8 +14,8 @@ export interface GenerateIdCardOptions {
 
 /**
  * 安全加载图片：
- * 针对远程图片（如 Supabase Storage）优先通过 fetch -> Blob URL 加载，
- * 并同时设置 crossOrigin = 'anonymous'，彻底杜绝 Tainted Canvas 报错。
+ * 针对远程图片（如 Supabase Storage）与本地静态资源优先通过 fetch -> Blob URL 加载，
+ * 并同时设置 crossOrigin = 'anonymous'，彻底杜绝 Tainted Canvas 报错与旧图缓存问题。
  */
 async function loadSafeImage(src: string): Promise<HTMLImageElement> {
   let objectUrlToRevoke: string | null = null;
@@ -114,7 +114,7 @@ function drawImageCover(
 }
 
 /**
- * 当 public/id-card-template.png 加载异常时的兜底绘本风底图（1296 × 816，对齐 DEFAULT_CARD_LAYOUT）
+ * 当底图加载异常时的兜底绘本风底图（1296 × 816）
  */
 function drawFallbackTemplate(
   ctx: CanvasRenderingContext2D,
@@ -122,7 +122,7 @@ function drawFallbackTemplate(
   H: number,
   isGraduate: boolean
 ) {
-  ctx.fillStyle = '#FAF3E5';
+  ctx.fillStyle = '#FAF3E7';
   ctx.fillRect(0, 0, W, H);
 
   ctx.fillStyle = '#B8CE88';
@@ -140,15 +140,11 @@ function drawFallbackTemplate(
   ctx.font = `bold ${Math.round(H * 0.06)}px "Microsoft YaHei", "PingFang SC", sans-serif`;
   ctx.fillText('《咩有散场，爱不打烊》', W * 0.13, H * 0.22);
 
-  ctx.textBaseline = 'alphabetic';
-  ctx.font = `bold ${Math.round(H * 0.038)}px "Microsoft YaHei", "PingFang SC", sans-serif`;
-  ctx.fillText('姓名 (Name) :', W * 0.105, H * 0.388);
-  ctx.fillText('毕业年份 (Graduate Year) :', W * 0.105, H * 0.463);
-  ctx.fillText('小组 (Cell Group) :', W * 0.105, H * 0.535);
-
   // 右侧照片框
   ctx.save();
   ctx.fillStyle = '#FFFFFF';
+  ctx.strokeStyle = '#3D2B1F';
+  ctx.lineWidth = 2;
   traceRoundedRect(ctx, W * 0.707, H * 0.309, W * 0.22, H * 0.325, W * 0.012);
   ctx.fill();
   ctx.stroke();
@@ -156,21 +152,10 @@ function drawFallbackTemplate(
   traceRoundedRect(ctx, W * 0.715, H * 0.321, W * 0.204, H * 0.302, W * 0.008);
   ctx.stroke();
   ctx.restore();
-
-  // 左下角白底虚线框
-  ctx.save();
-  ctx.fillStyle = '#FFFFFF';
-  traceRoundedRect(ctx, W * 0.043, H * 0.773, W * 0.132, H * 0.184, W * 0.014);
-  ctx.fill();
-  ctx.setLineDash([7, 5]);
-  ctx.strokeStyle = '#8C857B';
-  traceRoundedRect(ctx, W * 0.049, H * 0.783, W * 0.12, H * 0.164, W * 0.01);
-  ctx.stroke();
-  ctx.restore();
 }
 
 /**
- * 自适应字号单行绘制：超长时自动缩小字号，避免溢出横线
+ * 自适应字号单行绘制：超长时自动缩小字号，避免溢出右侧照片框
  */
 function drawAutoFitText(
   ctx: CanvasRenderingContext2D,
@@ -189,7 +174,7 @@ function drawAutoFitText(
   const fontFamily =
     '"Hiragino Sans GB", "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", sans-serif';
   let fontPx = initialFontPx;
-  const minFontPx = Math.max(12, Math.round(initialFontPx * 0.52));
+  const minFontPx = Math.max(12, Math.round(initialFontPx * 0.55));
 
   ctx.font = `700 ${fontPx}px ${fontFamily}`;
   while (ctx.measureText(text).width > maxWidth && fontPx > minFontPx) {
@@ -241,7 +226,86 @@ export async function generateIdCardDataUrl(
     drawFallbackTemplate(ctx, W, H, isGraduate);
   }
 
-  // 2. 个人照片：先填充纯白底遮住底图虚线框内“小羊美照 (贴照片处) PHOTO HERE”，再圆角 cover 裁切绘制照片
+  // 2. 用同款奶油色圆角矩形覆盖底图原有 5 行文字区（姓名/毕业年份/小组/签发人/有效期）
+  const coverX = layout.textCover.x * W;
+  const coverY = layout.textCover.y * H;
+  const coverW = layout.textCover.w * W;
+  const coverH = layout.textCover.h * H;
+  const coverR = layout.textCover.borderRadius * W;
+
+  ctx.save();
+  traceRoundedRect(ctx, coverX, coverY, coverW, coverH, coverR);
+  ctx.fillStyle = layout.textCover.bgColor;
+  ctx.fill();
+  ctx.restore();
+
+  // 3. 按紧凑的新行距重新绘制左侧 5 行清晰深棕色文字，给左下角大二维码腾出充裕空间
+  const infoX = layout.infoBlock.x * W;
+  const infoMaxW = layout.infoBlock.maxWidth * W;
+  const fieldFontPx = Math.round(layout.infoBlock.fontSize * H);
+  const staticFontPx = Math.round(layout.infoBlock.staticFontSize * H);
+  const gapPx = layout.infoBlock.lineGap * H;
+  const sectionGapPx = layout.infoBlock.sectionGap * H;
+
+  const trimmedEn = (participant.name_en || '').trim();
+  const displayName = trimmedEn
+    ? `${participant.name_cn} (${trimmedEn})`
+    : participant.name_cn;
+  const gradSemester = formatGraduationSemester(participant.graduation_year);
+
+  const y1 = layout.infoBlock.startY * H;
+  const y2 = y1 + gapPx;
+  const y3 = y2 + gapPx;
+  const y4 = y3 + gapPx + sectionGapPx;
+  const y5 = y4 + gapPx;
+
+  drawAutoFitText(
+    ctx,
+    `姓名 (Name) : ${displayName}`,
+    infoX,
+    y1,
+    infoMaxW,
+    fieldFontPx,
+    layout.infoBlock.color
+  );
+  drawAutoFitText(
+    ctx,
+    `毕业年份 (Graduate Year) : ${gradSemester}`,
+    infoX,
+    y2,
+    infoMaxW,
+    fieldFontPx,
+    layout.infoBlock.color
+  );
+  drawAutoFitText(
+    ctx,
+    `小组 (Cell Group) : ${participant.cell_group}`,
+    infoX,
+    y3,
+    infoMaxW,
+    fieldFontPx,
+    layout.infoBlock.color
+  );
+  drawAutoFitText(
+    ctx,
+    '签发人 (Issuer) : 好牧人 耶稣 (The Good Shepherd Jesus)',
+    infoX,
+    y4,
+    infoMaxW,
+    staticFontPx,
+    layout.infoBlock.color
+  );
+  drawAutoFitText(
+    ctx,
+    '有效期 (Validity) : 一生一世，直到永远 (Forever & ever)',
+    infoX,
+    y5,
+    infoMaxW,
+    staticFontPx,
+    layout.infoBlock.color
+  );
+
+  // 4. 个人照片：先填充纯白底遮住底图虚线框内“小羊美照 (贴照片处) PHOTO HERE”，再圆角 cover 裁切绘制照片
   const photoX = layout.photo.x * W;
   const photoY = layout.photo.y * H;
   const photoW = layout.photo.w * W;
@@ -268,111 +332,67 @@ export async function generateIdCardDataUrl(
   }
   ctx.restore();
 
-  // 3. 姓名：若有英文名则显示 `${name_cn} (${name_en})`，否则仅显示 `${name_cn}`
-  const trimmedEn = (participant.name_en || '').trim();
-  const displayName = trimmedEn
-    ? `${participant.name_cn} (${trimmedEn})`
-    : participant.name_cn;
-
-  drawAutoFitText(
-    ctx,
-    displayName,
-    layout.name.x * W,
-    layout.name.y * H,
-    layout.name.maxWidth * W,
-    Math.round(layout.name.fontSize * H),
-    layout.name.color
-  );
-
-  // 4. 毕业年份与学期：如 "2027 SEM 1" / "2028 SEM 2"，直接绘制在“毕业年份 (Graduate Year) :”右侧
-  drawAutoFitText(
-    ctx,
-    formatGraduationSemester(participant.graduation_year),
-    layout.graduationYear.x * W,
-    layout.graduationYear.y * H,
-    layout.graduationYear.maxWidth * W,
-    Math.round(layout.graduationYear.fontSize * H),
-    layout.graduationYear.color
-  );
-
-  // 5. 小组：直接填 001 / 003 / 005（不加 JG-20261219- 前缀）
-  drawAutoFitText(
-    ctx,
-    participant.cell_group,
-    layout.cellGroup.x * W,
-    layout.cellGroup.y * H,
-    layout.cellGroup.maxWidth * W,
-    Math.round(layout.cellGroup.fontSize * H),
-    layout.cellGroup.color
-  );
-
-  // 6. 左下角白底虚线框区域：先用纯白圆角底遮盖底图框内预设的占位条形码，再居中绘制正方形高容错二维码
+  // 5. 左下角放大后的高对比度低密度二维码：
+  //    - 编码内容缩短为 `S:${id.slice(0, 8)}`（10 字符），纠错等级 'M' -> 21×21 稀疏粗点
+  //    - 尺寸占卡片总宽 18.4%（约 238px），纯白圆角背景 + margin: 2 白色静区防草地干扰
   const qrPayload = formatQrPayload(participant.id);
   const qrBoxX = layout.qrCode.x * W;
   const qrBoxY = layout.qrCode.y * H;
-  const qrBoxW = layout.qrCode.w * W;
-  const qrBoxH = layout.qrCode.h * H;
+  const qrBoxSize = layout.qrCode.size * W;
   const qrPadding = layout.qrCode.padding * W;
   const qrRadius = layout.qrCode.borderRadius * W;
 
-  const qrSquareSize = Math.max(
-    24,
-    Math.min(qrBoxW, qrBoxH) - qrPadding * 2
-  );
+  const innerQrSize = Math.max(48, qrBoxSize - qrPadding * 2);
 
   const qrDataUrl = await QRCode.toDataURL(qrPayload, {
-    errorCorrectionLevel: 'H',
-    margin: 0,
-    width: Math.max(256, Math.round(qrSquareSize * 2)),
+    errorCorrectionLevel: 'M',
+    margin: 2,
+    width: Math.max(320, Math.round(innerQrSize * 2)),
     color: {
-      dark: '#2D1E12',
+      dark: '#1F140C',
       light: '#FFFFFF',
     },
   });
   const qrImg = await loadSafeImage(qrDataUrl);
 
+  // 纯白圆角背景框（带柔和投影与浅棕细描边，干净覆盖原底图小虚线框）
   ctx.save();
-  traceRoundedRect(ctx, qrBoxX, qrBoxY, qrBoxW, qrBoxH, qrRadius);
+  ctx.shadowColor = 'rgba(59, 40, 24, 0.14)';
+  ctx.shadowBlur = W * 0.008;
+  ctx.shadowOffsetY = H * 0.003;
+  traceRoundedRect(ctx, qrBoxX, qrBoxY, qrBoxSize, qrBoxSize, qrRadius);
   ctx.fillStyle = '#FFFFFF';
   ctx.fill();
   ctx.restore();
 
-  const qrDrawX = qrBoxX + (qrBoxW - qrSquareSize) / 2;
-  const qrDrawY = qrBoxY + (qrBoxH - qrSquareSize) / 2;
-  ctx.drawImage(qrImg, qrDrawX, qrDrawY, qrSquareSize, qrSquareSize);
+  ctx.save();
+  traceRoundedRect(ctx, qrBoxX, qrBoxY, qrBoxSize, qrBoxSize, qrRadius);
+  ctx.strokeStyle = 'rgba(74, 55, 40, 0.22)';
+  ctx.lineWidth = Math.max(1.5, W * 0.0016);
+  ctx.stroke();
+  ctx.restore();
 
-  // 7. 调试辅助参考线（仅在 ?debug=true 面板勾选参考线时显示）
+  ctx.drawImage(
+    qrImg,
+    qrBoxX + qrPadding,
+    qrBoxY + qrPadding,
+    innerQrSize,
+    innerQrSize
+  );
+
+  // 6. 调试辅助参考线（仅在 ?debug=true 面板勾选参考线时显示）
   if (showDebugGuides) {
     ctx.save();
     ctx.strokeStyle = 'rgba(220, 38, 38, 0.85)';
     ctx.lineWidth = Math.max(2, W * 0.0018);
     ctx.setLineDash([6, 4]);
 
+    // 奶油覆盖区
+    ctx.strokeRect(coverX, coverY, coverW, coverH);
     // 照片框
     ctx.strokeRect(photoX, photoY, photoW, photoH);
-    // 姓名基线与最大宽度
-    ctx.beginPath();
-    ctx.moveTo(layout.name.x * W, layout.name.y * H);
-    ctx.lineTo((layout.name.x + layout.name.maxWidth) * W, layout.name.y * H);
-    ctx.stroke();
-    // 毕业年份基线
-    ctx.beginPath();
-    ctx.moveTo(layout.graduationYear.x * W, layout.graduationYear.y * H);
-    ctx.lineTo(
-      (layout.graduationYear.x + layout.graduationYear.maxWidth) * W,
-      layout.graduationYear.y * H
-    );
-    ctx.stroke();
-    // 小组基线
-    ctx.beginPath();
-    ctx.moveTo(layout.cellGroup.x * W, layout.cellGroup.y * H);
-    ctx.lineTo(
-      (layout.cellGroup.x + layout.cellGroup.maxWidth) * W,
-      layout.cellGroup.y * H
-    );
-    ctx.stroke();
-    // 二维码遮盖框
-    ctx.strokeRect(qrBoxX, qrBoxY, qrBoxW, qrBoxH);
+    // 二维码框
+    ctx.strokeRect(qrBoxX, qrBoxY, qrBoxSize, qrBoxSize);
     ctx.restore();
   }
 

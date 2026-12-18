@@ -40,6 +40,11 @@ export interface Participant {
 }
 
 export const QR_PREFIX = 'SHEEP_ID:';
+export const SHORT_QR_PREFIX = 'S:';
+
+export type ParsedQrPayload =
+  | { type: 'uuid'; id: string }
+  | { type: 'prefix'; prefix: string };
 
 /**
  * 规范化毕业年份显示（例如将 '2027 SEM1' / '2027 sem 1' 统一规范为 '2027 SEM 1'）
@@ -70,17 +75,36 @@ export function isGraduateByYear(
   return compact === '2027SEM1';
 }
 
+/**
+ * 新版低密度短码：仅 10 个字符（S:<UUID前8位>），让 QR 码变为 Version 1（21×21），黑点更粗更易扫
+ */
 export function formatQrPayload(id: string): string {
-  return `${QR_PREFIX}${id}`;
+  return `${SHORT_QR_PREFIX}${id.slice(0, 8)}`;
 }
 
-export function parseQrPayload(raw: string): string | null {
+/**
+ * 兼容解析新旧两种二维码格式：
+ * - 新短码：`S:<8位十六进制前缀>` -> { type: 'prefix', prefix }
+ * - 旧长码：`SHEEP_ID:<完整UUID>` -> { type: 'uuid', id }
+ */
+export function parseQrPayload(raw: string): ParsedQrPayload | null {
   const trimmed = raw.trim();
-  if (!trimmed.toUpperCase().startsWith(QR_PREFIX)) {
+  const upper = trimmed.toUpperCase();
+
+  if (upper.startsWith(SHORT_QR_PREFIX)) {
+    const prefix = trimmed.slice(SHORT_QR_PREFIX.length).trim().toLowerCase();
+    if (/^[0-9a-f]{8}$/.test(prefix)) {
+      return { type: 'prefix', prefix };
+    }
     return null;
   }
-  const id = trimmed.slice(QR_PREFIX.length).trim();
-  const uuidRegex =
-    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-  return uuidRegex.test(id) ? id : null;
+
+  if (upper.startsWith(QR_PREFIX)) {
+    const id = trimmed.slice(QR_PREFIX.length).trim();
+    const uuidRegex =
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    return uuidRegex.test(id) ? { type: 'uuid', id } : null;
+  }
+
+  return null;
 }

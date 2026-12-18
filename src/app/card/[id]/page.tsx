@@ -19,7 +19,7 @@ import { CardLayoutConfig, DEFAULT_CARD_LAYOUT } from '@/config/cardLayout';
 import { getSheepSoundById } from '@/config/sheepSounds';
 import { generateIdCardDataUrl } from '@/lib/generateIdCard';
 import { assignBalancedSheepSound } from '@/lib/sheepAssignment';
-import { playSheepSound } from '@/lib/sheepAudio';
+import { playSheepSound, stopSheepSound } from '@/lib/sheepAudio';
 import { getSupabase, isSupabaseConfigured } from '@/lib/supabase';
 import {
   formatGraduationSemester,
@@ -127,6 +127,7 @@ function CardDetailContent() {
 
     return () => {
       active = false;
+      stopSheepSound();
     };
   }, [fetchParticipantData]);
 
@@ -293,10 +294,10 @@ function CardDetailContent() {
             <QRCodeSVG
               value={qrValue}
               size={200}
-              level="H"
-              fgColor="#3B2818"
+              level="M"
+              fgColor="#1F140C"
               bgColor="#FFFFFF"
-              includeMargin={false}
+              includeMargin={true}
             />
           </div>
           <p className="mt-2.5 text-xs font-medium text-cocoa-light">
