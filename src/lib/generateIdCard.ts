@@ -231,7 +231,7 @@ export async function generateIdCardDataUrl(
     drawFallbackTemplate(ctx, W, H, isGraduate);
   }
 
-  // 2. 右侧贴照片区域（x: 0.710, y: 0.315, w: 0.215, h: 0.320）：object-fit: cover 圆角绘制
+  // 2. 右侧贴照片区域：object-fit: cover 圆角绘制
   const photoX = layout.photo.x * W;
   const photoY = layout.photo.y * H;
   const photoW = layout.photo.w * W;
@@ -257,6 +257,22 @@ export async function generateIdCardDataUrl(
     ctx.fillRect(photoX, photoY, photoW, photoH);
   }
   ctx.restore();
+
+  // 2b. 将照片框右下角小羊（以及毕业生版的顶部学士帽）叠加在照片最上层，绝不被照片覆盖
+  try {
+    const sheepOverlay = await loadSafeImage(layout.sheepOverlayPath);
+    ctx.drawImage(sheepOverlay, 0, 0, W, H);
+  } catch {
+    // 忽略可选遮罩加载异常
+  }
+  if (isGraduate) {
+    try {
+      const capOverlay = await loadSafeImage(layout.capOverlayPath);
+      ctx.drawImage(capOverlay, 0, 0, W, H);
+    } catch {
+      // 忽略可选遮罩加载异常
+    }
+  }
 
   // 3. 左侧动态三行信息（签发人 & 有效期保持底图位置原样呈现）：
   //    - 姓名：x: 0.270, y: 0.355
