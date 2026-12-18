@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 import { CardLayoutConfig, DEFAULT_CARD_LAYOUT } from '@/config/cardLayout';
 import { generateIdCardDataUrl } from '@/lib/generateIdCard';
-import { isGraduateByYear, Participant } from '@/types/participant';
+import { isParticipantGraduate, Participant } from '@/types/participant';
 
 interface CardDebugPanelProps {
   participant: Participant;
@@ -56,7 +56,7 @@ function SliderRow({
 }
 
 /**
- * `/card/[id]?debug=true` 可折叠坐标可视化微调面板
+ * `/card/[id]?debug=true` 可折叠坐标可视化微调面板（支持实时切换预览毕业生版与普通人版模板）
  */
 export default function CardDebugPanel({
   participant,
@@ -66,23 +66,27 @@ export default function CardDebugPanel({
   const [expanded, setExpanded] = useState(true);
   const [showGuides, setShowGuides] = useState(true);
   const [previewRole, setPreviewRole] = useState<
-    'auto' | 'graduate' | 'participant'
+    'auto' | 'graduate' | 'regular'
   >('auto');
   const [previewUrl, setPreviewUrl] = useState<string>('');
   const [copied, setCopied] = useState(false);
 
-  // 滑块或预览身份变化时防抖刷新实时合成预览图
   useEffect(() => {
     let cancelled = false;
     const timer = setTimeout(async () => {
       try {
         const mockParticipant: Participant =
           previewRole === 'graduate'
-            ? { ...participant, graduation_year: '2027 SEM 1' }
-            : previewRole === 'participant'
+            ? {
+                ...participant,
+                is_graduate: true,
+                graduation_year: '2027 SEM 1',
+              }
+            : previewRole === 'regular'
               ? {
                   ...participant,
-                  graduation_year: isGraduateByYear(participant.graduation_year)
+                  is_graduate: false,
+                  graduation_year: isParticipantGraduate(participant)
                     ? '2028 SEM 1'
                     : participant.graduation_year,
                 }
@@ -133,14 +137,14 @@ export default function CardDebugPanel({
 
       {expanded && (
         <div className="mt-4 space-y-5">
-          {/* 快速切换预览两个版本底图 */}
+          {/* 快速切换预览两套模板底图 */}
           <div className="flex flex-wrap items-center gap-2 text-xs">
-            <span className="font-bold text-cocoa">预览版本：</span>
+            <span className="font-bold text-cocoa">预览底图：</span>
             {(
               [
                 { key: 'auto', label: '跟随当前资料' },
-                { key: 'graduate', label: '🎓 毕业生版 (2027 SEM 1)' },
-                { key: 'participant', label: '🐑 普通参与者版' },
+                { key: 'graduate', label: '🎓 毕业生版 (id-card-graduate.png)' },
+                { key: 'regular', label: '🐑 普通人版 (id-card-regular.png)' },
               ] as const
             ).map((opt) => (
               <button
@@ -213,125 +217,148 @@ export default function CardDebugPanel({
             </div>
           </div>
 
-          {/* 1. 左侧 5 行信息排版调节 */}
+          {/* 1. 姓名调节 */}
           <div className="rounded-2xl bg-cream p-3.5 space-y-2.5">
             <h4 className="text-xs font-extrabold text-cocoa">
-              1. 左侧 5 行紧凑信息区 (infoBlock)
+              1. 姓名 (name)
             </h4>
             <div className="grid grid-cols-2 gap-3">
               <SliderRow
-                label="起始 X"
-                value={layout.infoBlock.x}
-                max={0.3}
+                label="X 起点"
+                value={layout.name.x}
+                onChange={(x) =>
+                  onChange({ ...layout, name: { ...layout.name, x } })
+                }
+              />
+              <SliderRow
+                label="Y 基线"
+                value={layout.name.y}
+                onChange={(y) =>
+                  onChange({ ...layout, name: { ...layout.name, y } })
+                }
+              />
+              <SliderRow
+                label="最大宽度 maxWidth"
+                value={layout.name.maxWidth}
+                max={0.7}
+                onChange={(maxWidth) =>
+                  onChange({ ...layout, name: { ...layout.name, maxWidth } })
+                }
+              />
+              <SliderRow
+                label="字号比例 fontSize"
+                value={layout.name.fontSize}
+                min={0.015}
+                max={0.08}
+                onChange={(fontSize) =>
+                  onChange({ ...layout, name: { ...layout.name, fontSize } })
+                }
+              />
+            </div>
+          </div>
+
+          {/* 2. 毕业年份调节 */}
+          <div className="rounded-2xl bg-cream p-3.5 space-y-2.5">
+            <h4 className="text-xs font-extrabold text-cocoa">
+              2. 毕业年份 (graduationYear)
+            </h4>
+            <div className="grid grid-cols-2 gap-3">
+              <SliderRow
+                label="X 起点"
+                value={layout.graduationYear.x}
                 onChange={(x) =>
                   onChange({
                     ...layout,
-                    infoBlock: { ...layout.infoBlock, x },
+                    graduationYear: { ...layout.graduationYear, x },
                   })
                 }
               />
               <SliderRow
-                label="第一行 Y"
-                value={layout.infoBlock.startY}
-                min={0.3}
-                max={0.5}
-                onChange={(startY) =>
+                label="Y 基线"
+                value={layout.graduationYear.y}
+                onChange={(y) =>
                   onChange({
                     ...layout,
-                    infoBlock: { ...layout.infoBlock, startY },
+                    graduationYear: { ...layout.graduationYear, y },
                   })
                 }
               />
               <SliderRow
-                label="行距 lineGap"
-                value={layout.infoBlock.lineGap}
-                min={0.035}
+                label="最大宽度 maxWidth"
+                value={layout.graduationYear.maxWidth}
+                max={0.6}
+                onChange={(maxWidth) =>
+                  onChange({
+                    ...layout,
+                    graduationYear: { ...layout.graduationYear, maxWidth },
+                  })
+                }
+              />
+              <SliderRow
+                label="字号比例 fontSize"
+                value={layout.graduationYear.fontSize}
+                min={0.015}
                 max={0.08}
-                onChange={(lineGap) =>
-                  onChange({
-                    ...layout,
-                    infoBlock: { ...layout.infoBlock, lineGap },
-                  })
-                }
-              />
-              <SliderRow
-                label="段落间距 sectionGap"
-                value={layout.infoBlock.sectionGap}
-                min={0}
-                max={0.05}
-                onChange={(sectionGap) =>
-                  onChange({
-                    ...layout,
-                    infoBlock: { ...layout.infoBlock, sectionGap },
-                  })
-                }
-              />
-              <SliderRow
-                label="主字号 fontSize"
-                value={layout.infoBlock.fontSize}
-                min={0.02}
-                max={0.055}
                 onChange={(fontSize) =>
                   onChange({
                     ...layout,
-                    infoBlock: { ...layout.infoBlock, fontSize },
-                  })
-                }
-              />
-              <SliderRow
-                label="签发/有效期字号"
-                value={layout.infoBlock.staticFontSize}
-                min={0.02}
-                max={0.05}
-                onChange={(staticFontSize) =>
-                  onChange({
-                    ...layout,
-                    infoBlock: { ...layout.infoBlock, staticFontSize },
+                    graduationYear: { ...layout.graduationYear, fontSize },
                   })
                 }
               />
             </div>
           </div>
 
-          {/* 2. 左下角放大二维码调节 */}
+          {/* 3. 小组号码调节 */}
           <div className="rounded-2xl bg-cream p-3.5 space-y-2.5">
             <h4 className="text-xs font-extrabold text-cocoa">
-              2. 左下角放大二维码 (qrCode)
+              3. 小组号码 (cellGroup)
             </h4>
-            <div className="grid grid-cols-3 gap-3">
+            <div className="grid grid-cols-2 gap-3">
               <SliderRow
                 label="X 起点"
-                value={layout.qrCode.x}
-                max={0.2}
+                value={layout.cellGroup.x}
                 onChange={(x) =>
-                  onChange({ ...layout, qrCode: { ...layout.qrCode, x } })
+                  onChange({ ...layout, cellGroup: { ...layout.cellGroup, x } })
                 }
               />
               <SliderRow
-                label="Y 起点"
-                value={layout.qrCode.y}
-                min={0.55}
-                max={0.85}
+                label="Y 基线"
+                value={layout.cellGroup.y}
                 onChange={(y) =>
-                  onChange({ ...layout, qrCode: { ...layout.qrCode, y } })
+                  onChange({ ...layout, cellGroup: { ...layout.cellGroup, y } })
                 }
               />
               <SliderRow
-                label="边长比例 size"
-                value={layout.qrCode.size}
-                min={0.12}
-                max={0.24}
-                onChange={(size) =>
-                  onChange({ ...layout, qrCode: { ...layout.qrCode, size } })
+                label="最大宽度 maxWidth"
+                value={layout.cellGroup.maxWidth}
+                max={0.6}
+                onChange={(maxWidth) =>
+                  onChange({
+                    ...layout,
+                    cellGroup: { ...layout.cellGroup, maxWidth },
+                  })
+                }
+              />
+              <SliderRow
+                label="字号比例 fontSize"
+                value={layout.cellGroup.fontSize}
+                min={0.015}
+                max={0.08}
+                onChange={(fontSize) =>
+                  onChange({
+                    ...layout,
+                    cellGroup: { ...layout.cellGroup, fontSize },
+                  })
                 }
               />
             </div>
           </div>
 
-          {/* 3. 个人照片区域调节 */}
+          {/* 4. 照片区域调节 */}
           <div className="rounded-2xl bg-cream p-3.5 space-y-2.5">
             <h4 className="text-xs font-extrabold text-cocoa">
-              3. 个人照片区域 (photo)
+              4. 照片区域 (photo)
             </h4>
             <div className="grid grid-cols-2 gap-3">
               <SliderRow
@@ -351,7 +378,7 @@ export default function CardDebugPanel({
               <SliderRow
                 label="宽度 W"
                 value={layout.photo.w}
-                max={0.4}
+                max={0.5}
                 onChange={(w) =>
                   onChange({ ...layout, photo: { ...layout.photo, w } })
                 }
@@ -359,9 +386,53 @@ export default function CardDebugPanel({
               <SliderRow
                 label="高度 H"
                 value={layout.photo.h}
-                max={0.5}
+                max={0.6}
                 onChange={(h) =>
                   onChange({ ...layout, photo: { ...layout.photo, h } })
+                }
+              />
+            </div>
+          </div>
+
+          {/* 5. 左下角二维码区域调节 */}
+          <div className="rounded-2xl bg-cream p-3.5 space-y-2.5">
+            <h4 className="text-xs font-extrabold text-cocoa">
+              5. 左下角二维码区域 (qrCode)
+            </h4>
+            <div className="grid grid-cols-2 gap-3">
+              <SliderRow
+                label="X 起点"
+                value={layout.qrCode.x}
+                max={0.25}
+                onChange={(x) =>
+                  onChange({ ...layout, qrCode: { ...layout.qrCode, x } })
+                }
+              />
+              <SliderRow
+                label="Y 起点"
+                value={layout.qrCode.y}
+                min={0.55}
+                max={0.9}
+                onChange={(y) =>
+                  onChange({ ...layout, qrCode: { ...layout.qrCode, y } })
+                }
+              />
+              <SliderRow
+                label="宽度 W"
+                value={layout.qrCode.w}
+                min={0.08}
+                max={0.25}
+                onChange={(w) =>
+                  onChange({ ...layout, qrCode: { ...layout.qrCode, w } })
+                }
+              />
+              <SliderRow
+                label="高度 H"
+                value={layout.qrCode.h}
+                min={0.08}
+                max={0.3}
+                onChange={(h) =>
+                  onChange({ ...layout, qrCode: { ...layout.qrCode, h } })
                 }
               />
             </div>

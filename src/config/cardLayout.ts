@@ -1,28 +1,33 @@
 export interface CardLayoutConfig {
-  /** 毕业生版底图路径（标题为“毕业生身份证”，照片框上方有毕业帽） */
+  /** 毕业生版底图路径（有毕业帽，标题：【主的小羊】毕业生身份证） */
   graduateTemplatePath: string;
-  /** 普通参与者版底图路径（标题为“身份证”，消除照片框上方毕业帽） */
-  participantTemplatePath: string;
-  /** 左侧信息区奶油色覆盖块（遮盖底图原行距文字后，按紧凑行距统一重绘 5 行信息） */
-  textCover: {
+  /** 普通人版底图路径（无毕业帽，标题：【主的小羊】身份证） */
+  regularTemplatePath: string;
+  /** 姓名（x: 0.270, y: 0.355） */
+  name: {
     x: number;
     y: number;
-    w: number;
-    h: number;
-    borderRadius: number;
-    bgColor: string;
-  };
-  /** 左侧 5 行信息的紧凑排版配置 */
-  infoBlock: {
-    x: number;
-    startY: number;
-    lineGap: number;
-    sectionGap: number;
     maxWidth: number;
     fontSize: number;
-    staticFontSize: number;
     color: string;
   };
+  /** 毕业年份（y: 0.435） */
+  graduationYear: {
+    x: number;
+    y: number;
+    maxWidth: number;
+    fontSize: number;
+    color: string;
+  };
+  /** 小组号码（y: 0.515） */
+  cellGroup: {
+    x: number;
+    y: number;
+    maxWidth: number;
+    fontSize: number;
+    color: string;
+  };
+  /** 右侧照片区域（x: 0.710, y: 0.315, w: 0.215, h: 0.320） */
   photo: {
     x: number;
     y: number;
@@ -30,54 +35,60 @@ export interface CardLayoutConfig {
     h: number;
     borderRadius: number;
   };
-  /** 放大后的左下角正方形二维码（占卡片总宽 18.4%，印成 8.56cm 实体卡约 1.58cm） */
+  /** 左下角二维码区域（x: 0.040, y: 0.760, w: 0.135, h: 0.210） */
   qrCode: {
     x: number;
     y: number;
-    size: number;
+    w: number;
+    h: number;
     padding: number;
     borderRadius: number;
   };
 }
 
 /**
- * 所有坐标均为相对底图宽高（naturalWidth 1296 × naturalHeight 816）的比例值（0 ~ 1）。
- * - 左侧 5 行文字（姓名、毕业年份、小组、签发人、有效期）通过奶油色圆角矩形覆盖后按紧凑行距上移重绘，
- *   为左下角放大后的 QR Code 留出充裕的垂直空间。
- * - 左下角 QR Code 尺寸放大至卡片总宽 18.4%（约 238px），使用纯白圆角背景 + margin: 2 静区。
+ * 所有坐标均为相对底图宽高（naturalWidth × naturalHeight）的比例值（0 ~ 1）。
+ * - 毕业生版底图：`/id-card-graduate.png`
+ * - 普通人版底图：`/id-card-regular.png`
+ * - 签发人与有效期保持底图原有印刷位置不变
+ * - 访问 `/card/[id]?debug=true`（或 `/card/demo?debug=true`）可实时滑块微调两套模板并复制 JSON
  */
 export const DEFAULT_CARD_LAYOUT: CardLayoutConfig = {
-  graduateTemplatePath: '/id-card-template.png?v=4',
-  participantTemplatePath: '/id-card-template-participant.png?v=2',
-  textCover: {
-    x: 0.098,
-    y: 0.34,
-    w: 0.608,
-    h: 0.412,
-    borderRadius: 0.006,
-    bgColor: '#FAF3E7',
+  graduateTemplatePath: '/id-card-graduate.png',
+  regularTemplatePath: '/id-card-regular.png',
+  name: {
+    x: 0.27,
+    y: 0.355,
+    maxWidth: 0.41,
+    fontSize: 0.038,
+    color: '#3D2B1F',
   },
-  infoBlock: {
-    x: 0.106,
-    startY: 0.378,
-    lineGap: 0.056,
-    sectionGap: 0.016,
-    maxWidth: 0.59,
-    fontSize: 0.036,
-    staticFontSize: 0.034,
+  graduationYear: {
+    x: 0.412,
+    y: 0.435,
+    maxWidth: 0.27,
+    fontSize: 0.038,
+    color: '#3D2B1F',
+  },
+  cellGroup: {
+    x: 0.324,
+    y: 0.515,
+    maxWidth: 0.35,
+    fontSize: 0.038,
     color: '#3D2B1F',
   },
   photo: {
-    x: 0.718,
-    y: 0.325,
-    w: 0.198,
-    h: 0.294,
-    borderRadius: 0.008,
+    x: 0.71,
+    y: 0.315,
+    w: 0.215,
+    h: 0.32,
+    borderRadius: 0.01,
   },
   qrCode: {
-    x: 0.014,
-    y: 0.688,
-    size: 0.184,
+    x: 0.04,
+    y: 0.76,
+    w: 0.135,
+    h: 0.21,
     padding: 0.004,
     borderRadius: 0.014,
   },

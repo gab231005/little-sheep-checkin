@@ -31,6 +31,7 @@ export interface Participant {
   name_en: string;
   cell_group: CellGroup;
   graduation_year: string;
+  is_graduate?: boolean | null;
   photo_url: string | null;
   sheep_sound: string;
   is_checked_in: boolean;
@@ -73,6 +74,20 @@ export function isGraduateByYear(
     .replace(/\s+/g, '')
     .toUpperCase();
   return compact === '2027SEM1';
+}
+
+/**
+ * 综合判断参与者是否为毕业生：
+ * 若数据库记录明确带有布尔值 `is_graduate` 字段则优先以该字段为准；
+ * 否则按 `graduation_year` 是否为 `2027 SEM 1` 判定。
+ */
+export function isParticipantGraduate(
+  participant: Pick<Participant, 'graduation_year' | 'is_graduate'>
+): boolean {
+  if (typeof participant.is_graduate === 'boolean') {
+    return participant.is_graduate;
+  }
+  return isGraduateByYear(participant.graduation_year);
 }
 
 /**
