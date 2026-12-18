@@ -5,6 +5,9 @@ import {
   AlertCircle,
   Camera,
   CheckCircle2,
+  Flashlight,
+  FlashlightOff,
+  ImagePlus,
   Loader2,
   RefreshCw,
   Search,
@@ -12,12 +15,23 @@ import {
   Users,
   Volume2,
   X,
+  ZoomIn,
 } from 'lucide-react';
 import SheepAvatar from '@/components/SheepAvatar';
 import { getSheepSoundById } from '@/config/sheepSounds';
 import { assignBalancedSheepSound } from '@/lib/sheepAssignment';
 import { playSheepSound, unlockAudioPlayback } from '@/lib/sheepAudio';
 import { getSupabase, isSupabaseConfigured } from '@/lib/supabase';
+import {
+  applyAdvancedConstraint,
+  buildHdVideoConstraints,
+  clampZoom,
+  DEFAULT_SCAN_ZOOM,
+  detectCameraFeatures,
+  downscaleImageFile,
+  readTrackCapabilities,
+  ZoomCapability,
+} from '@/lib/cameraControls';
 import {
   formatGraduationSemester,
   isGraduateByYear,
@@ -32,7 +46,19 @@ interface WelcomeState {
 
 export default function UsherPage() {
   const scannerRef = useRef<import('html5-qrcode').Html5Qrcode | null>(null);
+  // 独立的照片识别实例（html5-qrcode 在摄像头扫描进行中不允许同一实例 scanFile）
+  const fileScannerRef = useRef<import('html5-qrcode').Html5Qrcode | null>(
+    null
+  );
+  const photoInputRef = useRef<HTMLInputElement | null>(null);
   const scanLockedRef = useRef<boolean>(false);
+
+  // 摄像头高级能力（变焦 / 手电筒）
+  const [zoomCap, setZoomCap] = useState<ZoomCapability | null>(null);
+  const [zoomLevel, setZoomLevel] = useState<number>(1);
+  const [torchSupported, setTorchSupported] = useState(false);
+  const [torchOn, setTorchOn] = useState(false);
+  const [scanningPhoto, setScanningPhoto] = useState(false);
 
   // 扫码与音频启动状态
   const [hasStarted, setHasStarted] = useState(false);
@@ -101,6 +127,11 @@ export default function UsherPage() {
   // 组件卸载时安全关闭摄像头
   useEffect(() => {
     return () => {
+      try {
+        fileScannerRef.current?.clear();
+      } catch {
+        // ignore
+      }
       const instance = scannerRef.current;
       if (instance) {
         instance
@@ -219,6 +250,127 @@ export default function UsherPage() {
   );
 
   /**
+   * 摄像头启动后：检测并应用连续对焦、默认 2x 变焦、手电筒能力
+   */
+  const configureCameraFeatures = useCallback(async () => {
+    const scanner = scannerRef.current;
+    const features = detectCameraFeatures(readTrackCapabilities(scanner));
+
+    // 1. 连续自动对焦（仅在设备声明支持时才应用，避免不支持的机型报错）
+    if (features.continuousFocus) {
+      await applyAdvancedConstraint(scanner, { focusMode: 'continuous' });
+    }
+
+    // 2. 变焦：默认放大到 2.0x（不超过设备上限）
+    if (features.zoom) {
+      const target = clampZoom(DEFAULT_SCAN_ZOOM, features.zoom);
+      const ok = await applyAdvancedConstraint(scanner, { zoom: target });
+      setZoomCap(features.zoom);
+      setZoomLevel(ok ? target : features.zoom.min);
+    } else {
+      setZoomCap(null);
+    }
+
+    // 3. 手电筒
+    setTorchSupported(features.torch);
+    setTorchOn(false);
+  }, []);
+
+  const handleZoomChange = useCallback(
+    async (value: number) => {
+      if (!zoomCap) return;
+      const target = clampZoom(value, zoomCap);
+      setZoomLevel(target);
+      await applyAdvancedConstraint(scannerRef.current, { zoom: target });
+    },
+    [zoomCap]
+  );
+
+  const handleToggleTorch = useCallback(async () => {
+    const next = !torchOn;
+    const ok = await applyAdvancedConstraint(scannerRef.current, {
+      torch: next,
+    });
+    if (ok) {
+      setTorchOn(next);
+    } else {
+      setScanStatusHint('当前设备暂不支持开启手电筒');
+      setTimeout(() => setScanStatusHint(null), 2000);
+    }
+  }, [torchOn]);
+
+  /**
+   * 兜底方案：调用手机系统相机拍摄高清微距照片后直接解码
+   */
+  const handlePhotoSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    // 允许重复选择同一张照片
+    e.target.value = '';
+    if (!file || scanningPhoto) return;
+
+    // 照片识别期间也解锁一次音频，确保识别成功后可自动播放羊叫声
+    await unlockAudioPlayback();
+
+    setScanningPhoto(true);
+    setScanStatusHint('正在识别照片中的二维码...');
+
+    try {
+      const { Html5Qrcode, Html5QrcodeSupportedFormats } = await import(
+        'html5-qrcode'
+      );
+      if (!fileScannerRef.current) {
+        fileScannerRef.current = new Html5Qrcode('usher-qr-file-reader', {
+          verbose: false,
+          formatsToSupport: [Html5QrcodeSupportedFormats.QR_CODE],
+          experimentalFeatures: { useBarCodeDetectorIfSupported: true },
+        });
+      }
+      const fileScanner = fileScannerRef.current;
+
+      // 先用原图（保留小码细节）识别，失败后再用缩小版本重试
+      const candidates: File[] = [file];
+      const scaled1600 = await downscaleImageFile(file, 1600);
+      if (scaled1600) candidates.push(scaled1600);
+      const scaled1000 = await downscaleImageFile(file, 1000);
+      if (scaled1000) candidates.push(scaled1000);
+
+      let decodedText: string | null = null;
+      for (const candidate of candidates) {
+        try {
+          decodedText = await fileScanner.scanFile(candidate, false);
+          if (decodedText) break;
+        } catch {
+          // 继续尝试下一张
+        }
+      }
+
+      if (!decodedText) {
+        setScanStatusHint(
+          '照片中没有识别到二维码，请靠近一点、保持对焦清晰后重拍'
+        );
+        setTimeout(() => setScanStatusHint(null), 3000);
+        return;
+      }
+
+      const parsedId = parseQrPayload(decodedText);
+      if (!parsedId) {
+        setScanStatusHint('这不是有效的小羊身份证二维码（需包含 SHEEP_ID）');
+        setTimeout(() => setScanStatusHint(null), 3000);
+        return;
+      }
+
+      scanLockedRef.current = true;
+      await processCheckInById(parsedId);
+    } catch (err) {
+      setScanStatusHint(
+        err instanceof Error ? `照片识别失败：${err.message}` : '照片识别失败，请重试'
+      );
+    } finally {
+      setScanningPhoto(false);
+    }
+  };
+
+  /**
    * 点击“开始扫码迎宾”：
    * 同时解锁手机/平板浏览器音频 Autoplay 权限 + 启动后置摄像头
    */
@@ -231,10 +383,18 @@ export default function UsherPage() {
 
     setHasStarted(true);
 
+    // 重置上一次会话的摄像头能力状态
+    setZoomCap(null);
+    setZoomLevel(1);
+    setTorchSupported(false);
+    setTorchOn(false);
+
     // 等待 #usher-qr-reader DOM 挂载
     setTimeout(async () => {
       try {
-        const { Html5Qrcode } = await import('html5-qrcode');
+        const { Html5Qrcode, Html5QrcodeSupportedFormats } = await import(
+          'html5-qrcode'
+        );
 
         if (scannerRef.current) {
           try {
@@ -245,7 +405,12 @@ export default function UsherPage() {
           }
         }
 
-        const qrScanner = new Html5Qrcode('usher-qr-reader');
+        // 只识别 QR Code + 启用原生 BarcodeDetector（Android Chrome 等系统级识别，小码/模糊码容错更高）
+        const qrScanner = new Html5Qrcode('usher-qr-reader', {
+          verbose: false,
+          formatsToSupport: [Html5QrcodeSupportedFormats.QR_CODE],
+          experimentalFeatures: { useBarCodeDetectorIfSupported: true },
+        });
         scannerRef.current = qrScanner;
 
         const onScanSuccess = (decodedText: string) => {
@@ -261,29 +426,62 @@ export default function UsherPage() {
           void processCheckInById(parsedId);
         };
 
-        const scanConfig = {
-          fps: 12,
-          qrbox: { width: 250, height: 250 },
-          aspectRatio: 1.0,
+        // 居中正方形聚焦框：占画面短边 65%
+        const squareQrBox = (viewW: number, viewH: number) => {
+          const side = Math.max(120, Math.floor(Math.min(viewW, viewH) * 0.65));
+          return { width: side, height: side };
         };
 
-        try {
-          // 优先请求后置摄像头
-          await qrScanner.start(
-            { facingMode: 'environment' },
-            scanConfig,
-            onScanSuccess,
-            () => {}
-          );
-        } catch {
-          // 笔记本或无后置镜头设备回退到默认可用摄像头
-          await qrScanner.start(
-            { facingMode: 'user' },
-            scanConfig,
-            onScanSuccess,
-            () => {}
-          );
+        const buildScanConfig = (constraints?: MediaTrackConstraints) => ({
+          fps: 20,
+          qrbox: squareQrBox,
+          disableFlip: false,
+          ...(constraints ? { videoConstraints: constraints } : {}),
+        });
+
+        // 依次尝试：后置高清 → 后置普通 → 前置/默认摄像头（笔记本）
+        const attempts: Array<() => Promise<null>> = [
+          () =>
+            qrScanner.start(
+              { facingMode: 'environment' },
+              buildScanConfig(buildHdVideoConstraints('environment')),
+              onScanSuccess,
+              () => {}
+            ),
+          () =>
+            qrScanner.start(
+              { facingMode: 'environment' },
+              buildScanConfig(),
+              onScanSuccess,
+              () => {}
+            ),
+          () =>
+            qrScanner.start(
+              { facingMode: 'user' },
+              buildScanConfig(buildHdVideoConstraints('user')),
+              onScanSuccess,
+              () => {}
+            ),
+        ];
+
+        let lastError: unknown = null;
+        let started = false;
+        for (const attempt of attempts) {
+          try {
+            await attempt();
+            started = true;
+            break;
+          } catch (attemptErr) {
+            lastError = attemptErr;
+          }
         }
+        if (!started) {
+          throw lastError instanceof Error
+            ? lastError
+            : new Error(String(lastError ?? '未知相机错误'));
+        }
+
+        await configureCameraFeatures();
       } catch (err) {
         setCameraError(
           err instanceof Error
@@ -474,6 +672,16 @@ export default function UsherPage() {
 
       {/* 主体区域 */}
       <main className="mx-auto flex w-full max-w-lg flex-1 flex-col items-center justify-center px-5 py-8">
+        {/* 拍照识别：隐藏的系统相机入口 + 独立解码容器 */}
+        <input
+          ref={photoInputRef}
+          type="file"
+          accept="image/*"
+          capture="environment"
+          onChange={handlePhotoSelected}
+          className="hidden"
+        />
+        <div id="usher-qr-file-reader" className="hidden" aria-hidden="true" />
         {!hasStarted ? (
           /* 启动屏：点击同时解锁音频与打开后置摄像头 */
           <div className="w-full rounded-[2.2rem] border-2 border-white bg-cream-soft/95 p-8 text-center shadow-card">
@@ -518,15 +726,124 @@ export default function UsherPage() {
             <div className="relative overflow-hidden rounded-2xl border-4 border-blush bg-cocoa-dark/90 min-h-[280px] flex items-center justify-center">
               <div id="usher-qr-reader" className="w-full" />
 
+              {/* 画面右上角：当前倍率 + 手电筒快捷开关 */}
+              {!startingCamera && (zoomCap || torchSupported) && (
+                <div className="absolute right-2 top-2 z-10 flex items-center gap-2">
+                  {zoomCap && (
+                    <span className="rounded-full bg-black/55 px-2.5 py-1 text-xs font-extrabold text-white">
+                      {zoomLevel.toFixed(1)}x
+                    </span>
+                  )}
+                  {torchSupported && (
+                    <button
+                      type="button"
+                      onClick={handleToggleTorch}
+                      aria-label={torchOn ? '关闭手电筒' : '开启手电筒'}
+                      className={`flex h-10 w-10 items-center justify-center rounded-full border-2 shadow-md transition-colors ${
+                        torchOn
+                          ? 'border-amber-200 bg-amber-300 text-cocoa-dark'
+                          : 'border-white/60 bg-black/55 text-white'
+                      }`}
+                    >
+                      {torchOn ? (
+                        <Flashlight className="h-5 w-5" />
+                      ) : (
+                        <FlashlightOff className="h-5 w-5" />
+                      )}
+                    </button>
+                  )}
+                </div>
+              )}
+
               {startingCamera && (
                 <div className="absolute inset-0 flex flex-col items-center justify-center bg-cream/90 text-cocoa">
                   <Loader2 className="h-8 w-8 animate-spin text-meadow" />
                   <span className="mt-2 text-xs font-bold">
-                    正在开启后置摄像头...
+                    正在开启后置高清摄像头...
                   </span>
                 </div>
               )}
             </div>
+
+            {/* 变焦控制：快捷倍率 + 精细滑块 */}
+            {!startingCamera && zoomCap && (
+              <div className="mt-3 rounded-2xl bg-white/90 p-3 shadow-sm">
+                <div className="mb-2 flex items-center justify-between text-xs font-bold text-cocoa">
+                  <span className="inline-flex items-center gap-1">
+                    <ZoomIn className="h-4 w-4 text-meadow-deep" />
+                    放大扫小码（手机距离二维码约 15~20cm）
+                  </span>
+                  <span className="text-cocoa-light">
+                    最高 {zoomCap.max.toFixed(1)}x
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-3 gap-2">
+                  {[1, 2, 3].map((preset) => {
+                    const available =
+                      preset >= zoomCap.min - 0.01 &&
+                      preset <= zoomCap.max + 0.01;
+                    const active =
+                      available &&
+                      Math.abs(zoomLevel - clampZoom(preset, zoomCap)) < 0.05;
+                    return (
+                      <button
+                        key={preset}
+                        type="button"
+                        disabled={!available}
+                        onClick={() => handleZoomChange(preset)}
+                        className={`rounded-full py-2.5 text-base font-black transition-all ${
+                          active
+                            ? 'bg-meadow text-white shadow-md scale-[1.03]'
+                            : available
+                              ? 'border-2 border-cream-warm bg-white text-cocoa hover:border-meadow/50'
+                              : 'border-2 border-dashed border-cream-warm bg-cream/60 text-cocoa-light/50'
+                        }`}
+                      >
+                        {preset}x
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <input
+                  type="range"
+                  min={zoomCap.min}
+                  max={zoomCap.max}
+                  step={zoomCap.step}
+                  value={zoomLevel}
+                  onChange={(e) => handleZoomChange(parseFloat(e.target.value))}
+                  aria-label="摄像头变焦倍率"
+                  className="mt-3 h-2 w-full cursor-pointer accent-meadow"
+                />
+              </div>
+            )}
+
+            {!startingCamera && !zoomCap && !cameraError && (
+              <p className="mt-3 rounded-xl bg-cream px-3 py-2 text-center text-[11px] font-semibold text-cocoa-light">
+                此设备浏览器不支持摄像头变焦，扫不出小码时请使用下方“拍照识别”
+              </p>
+            )}
+
+            {/* 100% 兜底：系统相机拍照识别 */}
+            <button
+              type="button"
+              disabled={scanningPhoto}
+              onClick={() => photoInputRef.current?.click()}
+              className="mt-3 flex w-full items-center justify-center gap-2 rounded-2xl border-2 border-blush-deep/60 bg-blush/70 px-5 py-3.5 text-sm font-extrabold text-cocoa shadow-sm transition-all hover:bg-blush active:scale-[0.98] disabled:opacity-60"
+            >
+              {scanningPhoto ? (
+                <>
+                  <Loader2 className="h-5 w-5 animate-spin" />
+                  <span>正在识别照片...</span>
+                </>
+              ) : (
+                <>
+                  <ImagePlus className="h-5 w-5" />
+                  <span>扫不出？拍照识别</span>
+                </>
+              )}
+            </button>
 
             {scanStatusHint && (
               <div className="mt-3 rounded-xl bg-blush/70 px-4 py-2.5 text-center text-xs font-bold text-cocoa">
